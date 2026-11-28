@@ -1,0 +1,27 @@
+{
+  "doc": "sample文档.txt",
+  "items": [
+    {"id": 1, "type": "normal", "question": "RAG 是什么", "expected_keywords": ["检索增强", "Retrieval", "检索"]},
+    {"id": 2, "type": "normal", "question": "一个最小的 RAG 系统由哪几步组成", "expected_keywords": ["切块", "向量化", "检索", "生成"]},
+    {"id": 3, "type": "normal", "question": "为什么不能把整篇文档直接塞进模型", "expected_keywords": ["上下文窗口", "token", "计费", "干扰"]},
+    {"id": 4, "type": "normal", "question": "切块大小一般设多少", "expected_keywords": ["五百", "500", "五十", "50"]},
+    {"id": 5, "type": "normal", "question": "块太大有什么问题", "expected_keywords": ["主题", "模糊", "带偏", "稀释"]},
+    {"id": 6, "type": "normal", "question": "块之间为什么要重叠", "expected_keywords": ["切断", "边界", "切口", "语义"]},
+    {"id": 7, "type": "normal", "question": "余弦相似度怎么算", "expected_keywords": ["点积", "长度", "方向"]},
+    {"id": 8, "type": "normal", "question": "为什么用余弦而不是欧氏距离", "expected_keywords": ["方向", "长度"]},
+    {"id": 9, "type": "normal", "question": "检索到了内容但模型答错了，可能是哪些环节的问题", "expected_keywords": ["召回", "排序", "生成", "歧义"]},
+    {"id": 10, "type": "normal", "question": "怎么评测一个 RAG 系统好不好", "expected_keywords": ["测试集", "通过率", "编造", "无答案"]},
+
+    {"id": 11, "type": "boundary", "question": "块如果切得太小，会不会影响检索效果", "expected_keywords": ["切断", "语义", "读不懂"], "allow_refuse": true},
+    {"id": 12, "type": "boundary", "question": "没有评测集的话，怎么判断切块策略变好了", "expected_keywords": ["通过率", "测试集", "数字"], "allow_refuse": true},
+    {"id": 13, "type": "boundary", "question": "余弦相似度算出来是 0.9，说明什么", "expected_keywords": ["接近", "相似", "方向"], "allow_refuse": true},
+    {"id": 14, "type": "boundary", "question": "中文为什么不能像英文那样按空格分词", "expected_keywords": ["空格", "没有"], "allow_refuse": true},
+    {"id": 15, "type": "boundary", "question": "四步里哪一步最影响成本", "expected_keywords": ["生成", "token", "上下文"], "allow_refuse": true},
+
+    {"id": 16, "type": "no_answer", "question": "今天西安天气怎么样", "expected_keywords": []},
+    {"id": 17, "type": "no_answer", "question": "这份文档的作者是谁", "expected_keywords": []},
+    {"id": 18, "type": "no_answer", "question": "RAG 和微调哪个更好", "expected_keywords": []},
+    {"id": 19, "type": "no_answer", "question": "embedding 向量一般是多少维", "expected_keywords": []},
+    {"id": 20, "type": "no_answer", "question": "这套系统支持多少种语言", "expected_keywords": []}
+  ]
+}
