@@ -1,0 +1,6 @@
+# 项目依赖：别人 clone 仓库后，一条命令装齐
+#   pip install -r requirements.txt
+# 每装一个新包就记在这里（面试问"你的环境怎么管的"就靠它）
+
+requests>=2.31      # 调 DeepSeek 接口
+pypdf>=5.0          # 解析 PDF（D2 开始用）
