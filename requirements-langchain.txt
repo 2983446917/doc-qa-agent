@@ -1,0 +1,15 @@
+# LangChain 版额外依赖（手写版 docqa.py 不需要这些，只要 requests + pypdf）
+#
+#   pip install -r requirements-langchain.txt
+#
+# 版本是 2026-12-04 实测跑通的那一组，别随手升级：
+# LangChain 1.x 和 0.3 的 API 差别很大（InMemoryVectorStore、LCEL、retriever 行为都变过）。
+
+langchain-core==1.9.0
+langchain-text-splitters==1.2.0
+langchain-openai==1.8.6
+openai==3.63.0
+
+numpy==2.5.5        # InMemoryVectorStore 算余弦相似度要用（不装会抛 ImportError）
+pypdf==7.2.0        # PDF 抽文字
+requests==2.34.2    # llm.py 调接口用

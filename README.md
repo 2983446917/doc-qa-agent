@@ -54,6 +54,12 @@ run search.py                         # 检索自测（3 个断言）
 run docqa.py "为什么要切块"            # 命令行问答
 run eval.py                           # 跑 20 条评测集
 run -m streamlit run app.py           # 网页界面（http://localhost:8501）
+
+# 可选：LangChain 版（另一套实现，跑同一套评测）
+pip install -r requirements-langchain.txt
+run langchain_rag.py --selftest       # 和手写版对检索分数（不花钱）
+run langchain_rag.py "为什么要切块"
+run eval_langchain.py                 # 40 次调用，约 ¥0.03
 ```
 
 ## 架构
@@ -87,6 +93,9 @@ TF-IDF 建索引（词频 × 逆文档频率，字符 bigram 分词）
    实测同一套检索算法，只改切块：按 250 字切时命中分数 0.170 / 0.195，按段落切是 **0.209 / 0.215**。
    原因是按字数硬凑会把一段话拦腰砍断（第 2 块开头是半截字 `nk。`），块里混进相邻话题，语义被稀释。
 
+   > **2026-12-04 补充（被后面的实验修正了一半）**：换成 LangChain 的递归切分（同样 250 字，但先在句号处退让）后，同一套 20 题拿到 **18/20**，反超按段落的 17/20。
+   > 所以准确的结论是：**敌人不是"按字数"，是"切在句子中间"**。按段落切只是"不会切在句子中间"最省事的一种实现，不是唯一解。
+
 3. **为什么相似度低于 0.12 就直接拒答？**
    实测无关问题的最高分是 0.085，相关问题在 0.17~0.44，取中间 0.12 作阈值。
    拒答发生在**调模型之前**，所以既防止编造，也省掉一次调用 —— 平均响应从 1.96s 降到 0.65s。
@@ -113,28 +122,64 @@ TF-IDF 建索引（词频 × 逆文档频率，字符 bigram 分词）
 | 14 | 中文为什么不能像英文那样按空格分词 | 答对了但没标 `[n]` | **引用合规**：模型有时省略出处 | 输出后用脚本检查有没有 `[n]`，没有就重试一次 |
 | 19 | embedding 向量一般是多少维 | 检索到余弦相关段（0.291），模型用常识补了"通常 768 维" | **拒答判据只看相似度不够**：高相似 ≠ 资料能回答 | 加一层"资料是否真的包含答案"的判断（LLM 二次校验或 NLI） |
 
+## LangChain 版对照（同一套题的第二实现）
+
+仓库里有两个实现，跑**同一套 20 条评测集、同一套判分函数**，用来回答"换框架会不会变"：
+
+| 实现 | 切块 | 块数 | 综合通过 | 最严口径 | 要点 | 出处 | 平均耗时 | 20 条成本 |
+|---|---|---|---|---|---|---|---|---|
+| 手写版 `docqa.py` | 按段落 | 8 | 17/20（85%） | 14/20 | 11/20 | 11/20 | 0.65s | ¥0.0133 |
+| `langchain_rag.py` | 按段落 | 8 | **17/20（85%）** | 14/20 | 11/20 | 11/20 | 0.39s | ¥0.0094 |
+| `langchain_rag.py` | 递归 250/50 | 7 | **18/20（90%）** | 15/20 | 12/20 | 12/20 | 0.40s | ¥0.0104 |
+
+（"最严口径"= 边界题也必须答对且标出处，不允许靠拒答过关。）
+
+三条结论：
+
+1. **只换框架，判定逐条不变**：同样按段落切，失败题号一模一样（#1 / #14 / #19），检索分数也逐条相等（`langchain_rag.py --selftest` 实测最大差 < 0.001）——所以这是一次**等价重写**，不是"换框架变强了"。
+2. **递归切分反超 1 题**：多出来的是 #1「RAG 是什么」。递归切分在句号处退让，块里没有半截句子，定义型问题才召回得到。这条结果修正了"必须按段落切"的结论（见上面设计决策 2 的补充）。
+3. **耗时不能当优化吹**：题目数和调用次数都一样，0.65s / 0.39s 的差别是网络和 SDK 开销。
+
+完整逐条结果：[`eval_report_langchain.md`](eval_report_langchain.md)。
+
+### 迁移到 LangChain 踩到的 3 个坑（面试常问"框架和手写有什么不一样"）
+
+| 坑 | 现象 | 怎么解决 |
+|---|---|---|
+| 阈值检索 | `as_retriever(search_type="similarity_score_threshold")` 直接抛 `NotImplementedError`——`InMemoryVectorStore` 没实现 `_select_relevance_score_fn` | 自己写 30 行 `BaseRetriever` 子类，在 `_get_relevant_documents` 里过滤。框架没有的，就得自己写 |
+| 关闭思考模式 | `model_kwargs={"thinking": ...}` 被 openai SDK 拒掉：`TypeError: unexpected keyword argument 'thinking'` | 走 `extra_body={"thinking": {"type": "disabled"}}`，它会合并进 JSON body |
+| token 用量 | `prompt \| llm \| StrOutputParser()` 拿到的是 `str`，`usage_metadata` 跟着丢了，算不出钱 | 留两条链：`prompt \| llm` 拿 `AIMessage` 算钱，`\| StrOutputParser()` 那条专门要文本 |
+
+还有一点：DeepSeek 没有 embedding 接口，而 LangChain 的 VectorStore 只认"文本 → 定长向量"。所以写了个 `TfidfEmbeddings(Embeddings)` 子类，把 TF-IDF 权重摊平成 **630 维**稠密向量（= 词表大小）。这也是"稀疏向量"和"真 embedding"差别最直观的地方：前者几百维里绝大多数是 0，后者每一维都有值、且语义相近的文本向量也相近。
+
 ## 已知缺陷
 
 1. **扫描件 PDF 抽不出文字**：没有文字层，会提示用户换文件；OCR 没做。
 2. **检索是词面匹配，不懂同义词**：问"embedding"而文档写"向量"时召回不到 —— 这是 TF-IDF 的固有局限，换 embedding 才能根本解决。
 3. **单文档、无多轮**：一次只能问一个文档，追问"那第二点呢"无法理解。
 4. **评测集只有 20 条、且是我自己出的**：容易过拟合我的提问习惯；公开榜单式的评测没做。
+5. **出处只检查"有没有标"，不检查"标得对不对"**：答案里的 `[n]` 是模型自己写的，判分只看有没有出现 `[1]/[2]/[3]`。要真做引用核对，得把 `[n]` 指向的块和答案做句子级匹配。
+6. **阈值 0.12 不可迁移**：它是在这一份文档的分数分布上标定的，换文档必须重新标定（见 `langchain_rag.py` 的 `--threshold` 参数）。
 
 ## 目录结构
 
 ```
 doc-qa-agent/
 ├─ app.py                  # Streamlit 界面：上传 PDF → 提问 → 答案 + 出处
-├─ docqa.py                # 命令行版 RAG（检索 → 拒答 → 拼 prompt → 生成）
+├─ docqa.py                # 命令行版 RAG（检索 → 拒答 → 拼 prompt → 生成）· 手写实现
+├─ langchain_rag.py        # 同一套 RAG 的 LangChain 实现（Document/TextSplitter/Embeddings/VectorStore/Retriever/LCEL）
 ├─ search.py               # TF-IDF 建索引 + 余弦相似度 + top-k 检索（手写，无第三方检索库）
 ├─ chunk.py                # 切块（按字数 / 按段落两种策略）
 ├─ eval.py                 # 20 条评测集评测脚本（写 eval_report*.md）
+├─ eval_langchain.py       # 用同一套 20 题量 LangChain 版，写 eval_report_langchain.md
+├─ eval_report_langchain.md# 手写版 vs LangChain 版对照（17/20 / 18/20）
 ├─ eval_set.json           # 评测集：10 正常 + 5 边界 + 5 无答案
 ├─ llm.py                  # DeepSeek 调用封装（超时 / 重试 / 错误分类 / 计费估算）
 ├─ llm_notes.md            # 调用层的三个坑（历史成对、步数上限、错误码）
 ├─ ROADMAP.md              # 改进清单（按"面试价值 ÷ 工作量"排序）
 ├─ sample文档.txt           # 演示文档
-└─ requirements.txt
+├─ requirements.txt        # 手写版依赖（只有 requests + pypdf）
+└─ requirements-langchain.txt  # LangChain 版额外依赖
 ```
 
 ## 后续计划
